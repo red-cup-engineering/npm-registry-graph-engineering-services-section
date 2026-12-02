@@ -1,7 +1,10 @@
 
 import { sha256Digest } from "@red-cup-engineering/semiotic-content-address-system";
 import { openNpmRegistryQuerySource } from "@red-cup-engineering/npm-registry-query-service";
-import { maxSatisfying, valid, validRange } from "semver";
+import {
+  normalizeNpmSemver78Version,
+  selectNpmSemver78Range,
+} from "@red-cup-engineering/npm-package-version-admission-service/semver-range";
 
 // A registry graph is one chart in the firm's atlas, and its tiers are
 // independent dimensions that must not collapse into a single edge set:
@@ -72,13 +75,10 @@ async function resolvePublishedDependency(name, constraint, source, metadataCach
   const request = dependencyRequest(name, constraint);
   try {
     const { metadata } = await readMetadata(request.name, source, metadataCache);
-    const versions = Object.keys(metadata.versions ?? {});
-    let version = valid(request.constraint);
+    let version = normalizeNpmSemver78Version(request.constraint);
     if (version === null) {
-      const range = validRange(request.constraint);
-      version = range === null
-        ? metadata["dist-tags"]?.[request.constraint] ?? null
-        : maxSatisfying(versions, range);
+      const range = selectNpmSemver78Range(Object.keys(metadata.versions ?? {}), request.constraint);
+      version = range === null ? metadata["dist-tags"]?.[request.constraint] ?? null : range.version;
     }
     if (version === null || metadata.versions?.[version] === undefined) return null;
     return { name: request.name, version, manifest: metadata.versions[version] };
